@@ -14,6 +14,22 @@ Rejected: keeping the previous module and only editing the license sentence.
 The docstring was the problem, and the implementation sat next to a GPL
 library with the same type names.
 
+## Water, freeze, battery, and contact use device classes
+
+Recorded 2026-12-16. Home Assistant's binary-sensor device classes are what
+the HomeKit bridge reads. `water_alarm` is `moisture` (on means wet).
+`low_temp_alarm` is `cold` (on means cold). `low_battery_alarm` is `battery`
+(on means low). `contact_lost` is `connectivity` and inverted, shown as
+"Cloud contact", because `connectivity` means on = connected. `lost` is
+`problem` so "on" still means the account marked the device lost. The
+mapping lives in `catalog.py` so the suite can check it without Home
+Assistant.
+
+Rejected: setting `connectivity` on the raw `contact_lost` flag. That would
+report Connected while contact is lost. Inverting the existing entity flips
+the meaning of its history; the unique id is unchanged so it stays the same
+entity. `smoke_hushed` stays unclassified.
+
 ## CO sensor uses `SensorDeviceClass.CO`, not `CARBON_MONOXIDE`
 
 Home Assistant's `SensorDeviceClass` enum has no `CARBON_MONOXIDE` member;
