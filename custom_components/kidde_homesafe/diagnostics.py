@@ -14,6 +14,7 @@ from .coordinator import KiddeBLECoordinator, KiddeConfigEntry
 TO_REDACT = {
     "cookies",
     "email",
+    "password",
     "serial_number",
     "system_id",
     "ssid",

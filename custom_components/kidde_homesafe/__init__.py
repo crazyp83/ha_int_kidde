@@ -17,6 +17,8 @@ from .const import (
     CONNECTION_TYPE_CLOUD,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    client_credentials,
+    reload_key,
 )
 from .coordinator import KiddeBLECoordinator, KiddeConfigEntry, KiddeCoordinator
 
@@ -65,14 +67,18 @@ async def _async_setup_cloud_entry(
 ) -> None:
     """Set up a cloud (Kidde HomeSafe account) config entry."""
     session = aiohttp_client.async_get_clientsession(hass)
-    client = KiddeClient(entry.data[CONF_COOKIES], session)
+    email, password = client_credentials(entry.data)
+    client = KiddeClient(
+        entry.data[CONF_COOKIES], session, email=email, password=password
+    )
     update_interval = entry.options.get(
         CONF_UPDATE_INTERVAL,
         entry.data.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
     )
     coordinator = KiddeCoordinator(hass, entry, client, update_interval)
-    await coordinator.async_config_entry_first_refresh()
+    # Assigned before the first poll so a cookie refresh can see the coordinator.
     entry.runtime_data = coordinator
+    await coordinator.async_config_entry_first_refresh()
 
 
 async def _async_setup_ble_entry(
@@ -95,7 +101,17 @@ async def _async_setup_ble_entry(
 async def _async_update_listener(
     hass: HomeAssistant, entry: KiddeConfigEntry
 ) -> None:
-    """Reload the entry when options change."""
+    """Reload when polling or stored credentials change.
+
+    A session renewal writes new cookies into the entry. That must not reload,
+    or the poll that just succeeded restarts setup.
+    """
+    coordinator = entry.runtime_data
+    if isinstance(coordinator, KiddeCoordinator):
+        current = reload_key(entry.data, entry.options)
+        if coordinator.reload_key == current:
+            coordinator.client.cookies = dict(entry.data.get(CONF_COOKIES, {}))
+            return
     await hass.config_entries.async_reload(entry.entry_id)
 
 

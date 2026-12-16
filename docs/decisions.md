@@ -30,6 +30,23 @@ report Connected while contact is lost. Inverting the existing entity flips
 the meaning of its history; the unique id is unchanged so it stays the same
 entity. `smoke_hushed` stays unclassified.
 
+## Silent re-login is opt-in and stores the password in entry data
+
+Recorded 2026-12-16. The Kidde cloud has no documented refresh token. A
+rejected session normally starts reauthentication. When the user turns on
+"Sign in again automatically", the password is kept in config entry data
+and the client logs in once per poll, then retries the failed request once.
+The default remains cookies only. Turning the option off deletes the
+password. Diagnostics redact it. Core 2026.12 does not encrypt individual
+config-entry fields, so the UI says the copy is local and not encrypted.
+
+A cookie write must not reload the entry. The update listener reloads only
+when `reload_key` changes (interval, opt-in flag, or password). `runtime_data`
+is assigned before the first poll so that listener can see the coordinator.
+
+Rejected: always storing the password, and a local Fernet key sitting next
+to the ciphertext. That would look like encryption without being one.
+
 ## CO sensor uses `SensorDeviceClass.CO`, not `CARBON_MONOXIDE`
 
 Home Assistant's `SensorDeviceClass` enum has no `CARBON_MONOXIDE` member;

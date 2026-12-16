@@ -60,6 +60,13 @@ because the integration has a config flow.
 Then go to Settings → Devices & Services → **Add Integration** →
 *Kidde HomeSafe*.
 
+By default only the session cookie is stored. You can opt in, in the
+setup form or later under **Configure**, to save the password in this
+Home Assistant's local config so an expired session signs in again
+without a prompt. That copy is not encrypted. It is omitted from
+downloaded diagnostics. Leave the option off to keep the cookie-only
+behavior.
+
 ### Cloud setup
 
 Choose **Kidde HomeSafe account (cloud)** and sign in with the account

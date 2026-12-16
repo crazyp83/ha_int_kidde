@@ -20,9 +20,13 @@ from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .api import KiddeClient, KiddeClientAuthError, KiddeClientCommunicationError
@@ -30,6 +34,7 @@ from .ble import parse_service_info
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_COOKIES,
+    CONF_SILENT_RELOGIN,
     CONF_UPDATE_INTERVAL,
     CONNECTION_TYPE_BLUETOOTH,
     CONNECTION_TYPE_CLOUD,
@@ -37,6 +42,8 @@ from .const import (
     DOMAIN,
     MAX_UPDATE_INTERVAL,
     MIN_UPDATE_INTERVAL,
+    PasswordRequiredError,
+    merge_cloud_credentials,
 )
 from .identity import KiddeIdentity, friendly_ble_name
 
@@ -45,9 +52,29 @@ _LOGGER = logging.getLogger(__name__)
 STEP_CLOUD_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_EMAIL): str,
-        vol.Required(CONF_PASSWORD): str,
+        vol.Required(CONF_PASSWORD): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        ),
+        vol.Required(CONF_SILENT_RELOGIN, default=False): BooleanSelector(),
     }
 )
+
+
+def _cloud_entry_data(
+    previous: dict[str, Any],
+    email: str,
+    client: KiddeClient,
+    user_input: dict[str, Any],
+) -> dict[str, Any]:
+    """Build entry data, keeping the password only when the user opts in."""
+    silent = bool(user_input.get(CONF_SILENT_RELOGIN))
+    return merge_cloud_credentials(
+        previous,
+        email=email,
+        cookies=client.cookies,
+        silent=silent,
+        password=user_input.get(CONF_PASSWORD) if silent else None,
+    )
 
 
 def _format_ble_title(service_info: BluetoothServiceInfoBleak) -> str:
@@ -121,15 +148,16 @@ class KiddeConfigFlow(ConfigFlow, domain=DOMAIN):
             if client is not None:
                 await self.async_set_unique_id(f"cloud_{email.lower()}")
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=f"Kidde ({email})",
-                    data={
-                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_CLOUD,
-                        CONF_EMAIL: email,
-                        CONF_COOKIES: client.cookies,
-                    },
-                    options={CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL},
-                )
+                try:
+                    data = _cloud_entry_data({}, email, client, user_input)
+                except PasswordRequiredError:
+                    errors["base"] = "password_required"
+                else:
+                    return self.async_create_entry(
+                        title=f"Kidde ({email})",
+                        data=data,
+                        options={CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL},
+                    )
 
         return self.async_show_form(
             step_id="cloud", data_schema=STEP_CLOUD_DATA_SCHEMA, errors=errors
@@ -159,17 +187,21 @@ class KiddeConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_update_and_abort(
                     reauth_entry,
                     unique_id=unique_id,
-                    data_updates={
-                        CONF_EMAIL: email,
-                        CONF_COOKIES: client.cookies,
-                    },
+                    data=_cloud_entry_data(
+                        dict(reauth_entry.data), email, client, user_input
+                    ),
                 )
 
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=self.add_suggested_values_to_schema(
                 STEP_CLOUD_DATA_SCHEMA,
-                {CONF_EMAIL: reauth_entry.data.get(CONF_EMAIL, "")},
+                {
+                    CONF_EMAIL: reauth_entry.data.get(CONF_EMAIL, ""),
+                    CONF_SILENT_RELOGIN: bool(
+                        reauth_entry.data.get(CONF_SILENT_RELOGIN, False)
+                    ),
+                },
             ),
             errors=errors,
         )
@@ -198,17 +230,21 @@ class KiddeConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_update_and_abort(
                     reconfigure_entry,
                     unique_id=unique_id,
-                    data_updates={
-                        CONF_EMAIL: email,
-                        CONF_COOKIES: client.cookies,
-                    },
+                    data=_cloud_entry_data(
+                        dict(reconfigure_entry.data), email, client, user_input
+                    ),
                 )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
                 STEP_CLOUD_DATA_SCHEMA,
-                {CONF_EMAIL: reconfigure_entry.data.get(CONF_EMAIL, "")},
+                {
+                    CONF_EMAIL: reconfigure_entry.data.get(CONF_EMAIL, ""),
+                    CONF_SILENT_RELOGIN: bool(
+                        reconfigure_entry.data.get(CONF_SILENT_RELOGIN, False)
+                    ),
+                },
             ),
             errors=errors,
         )
@@ -332,12 +368,46 @@ class KiddeOptionsFlowHandler(OptionsFlow):
         ):
             return self.async_abort(reason="nothing_to_configure")
 
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])
-                }
-            )
+            silent = bool(user_input.get(CONF_SILENT_RELOGIN))
+            typed = str(user_input.get(CONF_PASSWORD) or "").strip()
+            previous = dict(self.config_entry.data)
+            email = str(previous.get(CONF_EMAIL, ""))
+            cookies = dict(previous.get(CONF_COOKIES, {}))
+            if silent and typed:
+                session = aiohttp_client.async_get_clientsession(self.hass)
+                try:
+                    client = await KiddeClient.from_login(email, typed, session)
+                except KiddeClientAuthError:
+                    errors["base"] = "invalid_auth"
+                except KiddeClientCommunicationError:
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    _LOGGER.exception("Unexpected error logging in to Kidde cloud")
+                    errors["base"] = "unknown"
+                else:
+                    cookies = dict(client.cookies)
+            if not errors:
+                try:
+                    data = merge_cloud_credentials(
+                        previous,
+                        email=email,
+                        cookies=cookies,
+                        silent=silent,
+                        password=typed if silent else None,
+                    )
+                except PasswordRequiredError:
+                    errors["base"] = "password_required"
+                else:
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry, data=data
+                    )
+                    return self.async_create_entry(
+                        data={
+                            CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL])
+                        }
+                    )
 
         current = self.config_entry.options.get(
             CONF_UPDATE_INTERVAL,
@@ -359,7 +429,17 @@ class KiddeOptionsFlowHandler(OptionsFlow):
                             mode=NumberSelectorMode.BOX,
                             unit_of_measurement="s",
                         )
-                    )
+                    ),
+                    vol.Required(
+                        CONF_SILENT_RELOGIN,
+                        default=bool(
+                            self.config_entry.data.get(CONF_SILENT_RELOGIN, False)
+                        ),
+                    ): BooleanSelector(),
+                    vol.Optional(CONF_PASSWORD): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
                 }
             ),
+            errors=errors,
         )

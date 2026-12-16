@@ -32,7 +32,7 @@ from .api import (
     is_unreachable,
 )
 from .ble import KiddeBLEAdvertisement, parse_service_info
-from .const import CLOUD_TIMEOUT, DOMAIN
+from .const import CLOUD_TIMEOUT, CONF_COOKIES, DOMAIN, reload_key
 from .identity import diagnostic_token
 
 if TYPE_CHECKING:
@@ -64,12 +64,22 @@ class KiddeCoordinator(DataUpdateCoordinator[KiddeDataset]):
             update_interval=timedelta(seconds=update_interval),
         )
         self.client = client
+        self.reload_key = reload_key(config_entry.data, config_entry.options)
+
+    def _persist_cookies(self) -> None:
+        """Save renewed cookies without treating that write as a settings change."""
+        fresh = dict(self.client.cookies)
+        if self.config_entry.data.get(CONF_COOKIES) == fresh:
+            return
+        data = dict(self.config_entry.data)
+        data[CONF_COOKIES] = fresh
+        self.hass.config_entries.async_update_entry(self.config_entry, data=data)
 
     async def _async_update_data(self) -> KiddeDataset:
         """Fetch data from the Kidde cloud."""
         try:
             async with asyncio.timeout(CLOUD_TIMEOUT):
-                return await self.client.get_data(get_events=False)
+                dataset = await self.client.get_data(get_events=False)
         except KiddeClientAuthError as err:
             raise ConfigEntryAuthFailed from err
         except TimeoutError as err:
@@ -85,6 +95,9 @@ class KiddeCoordinator(DataUpdateCoordinator[KiddeDataset]):
             raise UpdateFailed(
                 f"Error communicating with the Kidde cloud: {err}"
             ) from err
+        else:
+            self._persist_cookies()
+            return dataset
 
 
 class KiddeBLECoordinator(PassiveBluetoothDataUpdateCoordinator):
