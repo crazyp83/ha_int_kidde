@@ -2,6 +2,18 @@
 
 Dated decisions with the alternative considered and why.
 
+## The cloud client is clean-room
+
+Recorded 2026-12-16. `api.py` is a new client written from the endpoint
+facts in `docs/api-contract.md`. PyPI lists `kidde-homesafe` 0.0.3 as
+`GPL-3.0-or-later`, and the GitHub `LICENSE` file is GPL-3.0. The previous
+module docstring called that package MIT. The exported names stay, because
+the entity layer already imports them. The request flow does not.
+
+Rejected: keeping the previous module and only editing the license sentence.
+The docstring was the problem, and the implementation sat next to a GPL
+library with the same type names.
+
 ## CO sensor uses `SensorDeviceClass.CO`, not `CARBON_MONOXIDE`
 
 Home Assistant's `SensorDeviceClass` enum has no `CARBON_MONOXIDE` member;

@@ -1,39 +1,38 @@
-"""Async client for the Kidde HomeSafe cloud API.
+"""Clean-room client for the Kidde HomeSafe cloud.
 
-This is a vendored, improved client (originally inspired by the
-``kidde-homesafe`` PyPI package by 865charlesw, MIT licensed).
+Protocol facts (host, paths, status codes, cookie session, JSON field names)
+are recorded in ``docs/api-contract.md``. This file does not contain source
+from the GPL-3.0 ``kidde-homesafe`` package.
 
-Improvements over the upstream package:
-
-* Re-uses Home Assistant's shared ``aiohttp.ClientSession`` instead of
-  opening a brand-new TCP+TLS connection for every request, which
-  substantially reduces per-poll latency.
-* Fetches devices/events for all locations concurrently.
-* Applies an explicit per-request timeout.
-* Distinguishes authentication errors from transport errors.
+The names exported here are the ones the rest of this integration already
+imports. The request flow and the dataset assembly are original.
 """
 
 from __future__ import annotations
 
 import asyncio
 import ssl
+from collections.abc import Mapping
 from dataclasses import dataclass
-from enum import StrEnum, auto
-from typing import Any, Literal
+from enum import StrEnum
+from typing import Any
 
 import aiohttp
 
-API_PREFIX = "https://api.homesafe.kidde.com/api/v4"
-DEFAULT_TIMEOUT = aiohttp.ClientTimeout(total=20)
+API_ROOT = "https://api.homesafe.kidde.com/api/v4"
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
+
+_AUTH_STATUSES = frozenset({401, 403})
+_TLS_ERRORS = (aiohttp.ClientSSLError, aiohttp.ServerFingerprintMismatch, ssl.SSLError)
 
 
 class KiddeCommand(StrEnum):
-    """Known device commands."""
+    """Device commands the Kidde cloud accepts on a device URL."""
 
-    IDENTIFY = auto()
-    IDENTIFYCANCEL = auto()
-    TEST = auto()
-    HUSH = auto()
+    IDENTIFY = "identify"
+    IDENTIFYCANCEL = "identifycancel"
+    TEST = "test"
+    HUSH = "hush"
 
 
 class KiddeClientError(Exception):
@@ -48,17 +47,13 @@ class KiddeClientCommunicationError(KiddeClientError):
     """The Kidde cloud could not be reached or returned an error."""
 
 
-# aiohttp raises TLS and certificate failures as connection errors, so they
-# are matched first; see docs/decisions.md.
-_TLS_ERRORS = (aiohttp.ClientSSLError, aiohttp.ServerFingerprintMismatch, ssl.SSLError)
-
-
 def is_unreachable(err: KiddeClientCommunicationError) -> bool:
     """Return whether the cloud gave no answer at all.
 
     True for a connection error or a timeout. False for an HTTP error status,
     a reply that could not be read, and a TLS or certificate failure, because
-    the host answered. Only the direct cause is checked.
+    the host answered. Only the direct cause is checked. See
+    ``docs/decisions.md``.
     """
     cause = err.__cause__
     if cause is None or isinstance(cause, _TLS_ERRORS):
@@ -66,27 +61,11 @@ def is_unreachable(err: KiddeClientCommunicationError) -> bool:
     return isinstance(cause, (aiohttp.ClientConnectionError, TimeoutError))
 
 
-def _dict_by_ids(items: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
-    """Create a dictionary from a list of items, keyed by ID.
-
-    Later duplicates overwrite earlier ones rather than raising, so a
-    transient API glitch cannot take the whole integration down.
-    """
-    return {item["id"]: item for item in items}
-
-
 @dataclass(frozen=True)
 class KiddeDataset:
-    """Dataset of locations, devices, and events.
+    """Locations, devices, and events from one account poll.
 
-    Attributes
-    ----------
-    locations : dict[int, dict[str, Any]]
-        Dicts of location data, keyed by id.
-    devices : dict[int, dict[str, Any]]
-        Dicts of device data, keyed by id.
-    events : dict[int, dict[str, Any]]
-        Dicts of event data, keyed by id.
+    Each mapping is keyed by the numeric ``id`` field of the cloud record.
     """
 
     locations: dict[int, dict[str, Any]]
@@ -94,17 +73,66 @@ class KiddeDataset:
     events: dict[int, dict[str, Any]]
 
 
+def _index_records(rows: list[Any], what: str) -> dict[int, dict[str, Any]]:
+    """Key cloud records by ``id``. A later duplicate replaces an earlier one."""
+    indexed: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or "id" not in row:
+            raise KiddeClientCommunicationError(f"{what} record has no id")
+        indexed[row["id"]] = row
+    return indexed
+
+
+def _as_record_list(payload: Any, what: str) -> list[Any]:
+    """Require a JSON list of records."""
+    if not isinstance(payload, list):
+        raise KiddeClientCommunicationError(f"{what} payload was not a list")
+    return payload
+
+
+def _event_records(payload: Any) -> list[Any]:
+    """Accept the event shapes observed for this API.
+
+    A 204 or JSON null means there are no events. A list is the events
+    themselves. An object carries them under ``events``.
+    """
+    if payload is None:
+        return []
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        rows = payload.get("events", [])
+        if isinstance(rows, list):
+            return rows
+    raise KiddeClientCommunicationError("Event payload was not a list")
+
+
+def _cookie_map(response: aiohttp.ClientResponse) -> dict[str, str]:
+    """Copy Set-Cookie pairs off a response."""
+    return {morsel.key: morsel.value for morsel in response.cookies.values()}
+
+
 class KiddeClient:
-    """API client for Kidde HomeSafe."""
+    """Cookie session for one Kidde HomeSafe account.
+
+    ``email`` and ``password`` are optional. When both are set, a rejected
+    session triggers one login and one retry of the failed request.
+    """
 
     def __init__(
         self,
-        cookies: dict[str, str],
+        cookies: Mapping[str, str],
         session: aiohttp.ClientSession | None = None,
+        *,
+        email: str | None = None,
+        password: str | None = None,
     ) -> None:
-        """Initialize client with session cookies."""
-        self.cookies = cookies
+        """Store cookies and, when opted in, the credentials for one renewal."""
+        self.cookies = dict(cookies)
         self._session = session
+        self._email = email or None
+        self._password = password or None
+        self._renewed = False
 
     @classmethod
     async def from_login(
@@ -113,105 +141,141 @@ class KiddeClient:
         password: str,
         session: aiohttp.ClientSession | None = None,
     ) -> KiddeClient:
-        """Create a client from an email/password login."""
-        url = f"{API_PREFIX}/auth/login"
-        payload = {"email": email, "password": password}
-        try:
-            if session is not None:
-                async with session.post(
-                    url, json=payload, timeout=DEFAULT_TIMEOUT
-                ) as response:
-                    cookies = await cls._cookies_from_login_response(response)
-            else:
-                async with aiohttp.request(
-                    "POST", url, json=payload, timeout=DEFAULT_TIMEOUT
-                ) as response:
-                    cookies = await cls._cookies_from_login_response(response)
-        except KiddeClientError:
-            raise
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise KiddeClientCommunicationError(str(err)) from err
-        return cls(cookies, session)
+        """Create a client by logging in. The password is not kept on it."""
+        client = cls({}, session)
+        client.cookies = await client._login(email, password)
+        return client
 
-    @staticmethod
-    async def _cookies_from_login_response(
-        response: aiohttp.ClientResponse,
-    ) -> dict[str, str]:
-        """Validate a login response and extract session cookies."""
-        if response.status in (401, 403):
-            raise KiddeClientAuthError
-        if response.status >= 400:
-            raise KiddeClientCommunicationError(f"HTTP {response.status}")
-        return {c.key: c.value for c in response.cookies.values()}
-
-    async def _request(
-        self, path: str, method: Literal["GET", "POST"] = "GET"
+    def _open(
+        self,
+        method: str,
+        url: str,
+        body: Mapping[str, Any] | None,
+        cookies: Mapping[str, str] | None,
     ) -> Any:
-        """Make an authenticated request and return the JSON payload."""
-        url = f"{API_PREFIX}/{path}"
+        """Start one request on the shared session, or a short-lived one."""
+        kwargs: dict[str, Any] = {"timeout": REQUEST_TIMEOUT}
+        if body is not None:
+            kwargs["json"] = dict(body)
+        if cookies is not None:
+            kwargs["cookies"] = dict(cookies)
+        if self._session is not None:
+            return self._session.request(method, url, **kwargs)
+        return aiohttp.request(method, url, **kwargs)
+
+    async def _decode(self, response: aiohttp.ClientResponse, *, read_json: bool) -> Any:
+        """Turn a status into a payload or a typed error."""
+        if response.status in _AUTH_STATUSES:
+            raise KiddeClientAuthError("Kidde cloud rejected the session")
+        if response.status >= 400:
+            raise KiddeClientCommunicationError(f"HTTP {response.status}")
+        if not read_json or response.status == 204:
+            return None
         try:
-            if self._session is not None:
-                async with self._session.request(
-                    method, url, cookies=self.cookies, timeout=DEFAULT_TIMEOUT
-                ) as response:
-                    return await self._parse_response(response)
-            async with aiohttp.request(
-                method, url, cookies=self.cookies, timeout=DEFAULT_TIMEOUT
+            return await response.json()
+        except (aiohttp.ClientError, ValueError, TypeError) as err:
+            raise KiddeClientCommunicationError("Response was not JSON") from err
+
+    async def _login(self, email: str, password: str) -> dict[str, str]:
+        """Exchange an email and password for a fresh cookie map."""
+        url = f"{API_ROOT}/auth/login"
+        try:
+            async with self._open(
+                "POST", url, {"email": email, "password": password}, cookies=None
             ) as response:
-                return await self._parse_response(response)
+                await self._decode(response, read_json=False)
+                cookies = _cookie_map(response)
+        except KiddeClientError:
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise KiddeClientCommunicationError(str(err)) from err
+        if not cookies:
+            raise KiddeClientCommunicationError("Login did not return a session")
+        return cookies
+
+    async def _renew_session(self) -> bool:
+        """Log in at most once. Return whether a new cookie map was stored."""
+        if self._renewed or not self._email or not self._password:
+            return False
+        self._renewed = True
+        self.cookies = await self._login(self._email, self._password)
+        return True
+
+    async def _perform(
+        self,
+        method: str,
+        path: str,
+        body: Mapping[str, Any] | None = None,
+        *,
+        read_json: bool = True,
+    ) -> Any:
+        """Perform one authenticated call, renewing the session a single time."""
+        url = f"{API_ROOT}/{path}"
+        try:
+            async with self._open(method, url, body, self.cookies) as response:
+                return await self._decode(response, read_json=read_json)
+        except KiddeClientAuthError:
+            if not await self._renew_session():
+                raise
         except KiddeClientError:
             raise
         except (aiohttp.ClientError, TimeoutError) as err:
             raise KiddeClientCommunicationError(str(err)) from err
 
-    @staticmethod
-    async def _parse_response(response: aiohttp.ClientResponse) -> Any:
-        """Validate a response and return its JSON payload (or None)."""
-        if response.status in (401, 403):
-            raise KiddeClientAuthError
-        if response.status >= 400:
-            raise KiddeClientCommunicationError(f"HTTP {response.status}")
-        if response.status == 204:
-            return None
-        return await response.json()
+        try:
+            async with self._open(method, url, body, self.cookies) as response:
+                return await self._decode(response, read_json=read_json)
+        except KiddeClientError:
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise KiddeClientCommunicationError(str(err)) from err
 
     async def get_data(
         self, get_devices: bool = True, get_events: bool = True
     ) -> KiddeDataset:
-        """Fetch locations plus (concurrently) their devices and events."""
-        location_list = await self._request("location")
-        locations = _dict_by_ids(location_list)
-
-        device_tasks = (
-            [self._request(f"location/{lid}/device") for lid in locations]
-            if get_devices
-            else []
+        """Load locations, then devices and events for every location."""
+        self._renewed = False
+        location_rows = _as_record_list(
+            await self._perform("GET", "location"), "Location"
         )
-        event_tasks = (
-            [self._request(f"location/{lid}/event") for lid in locations]
-            if get_events
-            else []
-        )
-        results = await asyncio.gather(*device_tasks, *event_tasks)
+        locations = _index_records(location_rows, "Location")
 
-        devices: dict[int, dict[str, Any]] = {}
-        events: dict[int, dict[str, Any]] = {}
-        if get_devices:
-            device_lists = results[: len(device_tasks)]
-            devices = _dict_by_ids(
-                [device for sub in device_lists for device in sub]
+        device_paths = [
+            f"location/{location_id}/device" for location_id in locations
+        ] if get_devices else []
+        event_paths = [
+            f"location/{location_id}/event" for location_id in locations
+        ] if get_events else []
+
+        batches: list[Any] = []
+        if device_paths or event_paths:
+            batches = list(
+                await asyncio.gather(
+                    *(self._perform("GET", path) for path in device_paths),
+                    *(self._perform("GET", path) for path in event_paths),
+                )
             )
-        if get_events:
-            event_lists = results[len(device_tasks) :]
-            events = _dict_by_ids(
-                [event for sub in event_lists for event in sub.get("events", [])]
-            )
-        return KiddeDataset(locations, devices, events)
+
+        device_rows: list[Any] = []
+        for payload in batches[: len(device_paths)]:
+            device_rows.extend(_as_record_list(payload, "Device"))
+        event_rows: list[Any] = []
+        for payload in batches[len(device_paths) :]:
+            event_rows.extend(_event_records(payload))
+
+        return KiddeDataset(
+            locations,
+            _index_records(device_rows, "Device"),
+            _index_records(event_rows, "Event"),
+        )
 
     async def device_command(
         self, location_id: int, device_id: int, command: KiddeCommand
     ) -> None:
-        """Send a command to a device."""
-        await self._request(
-            f"location/{location_id}/device/{device_id}/{command}", "POST"
+        """Send a command to one device."""
+        self._renewed = False
+        await self._perform(
+            "POST",
+            f"location/{location_id}/device/{device_id}/{command}",
+            read_json=True,
         )
