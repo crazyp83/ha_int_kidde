@@ -1,6 +1,6 @@
 <!-- ha-marketplace:exclude-start -->
 [![HACS Custom](https://img.shields.io/badge/HACS-custom-blue.svg?style=for-the-badge)](https://hacs.xyz)
-[![Tests](https://img.shields.io/github/actions/workflow/status/trooperthorn/ha_int_kidde/test.yml?style=for-the-badge&label=tests)](https://github.com/trooperthorn/ha_int_kidde/actions/workflows/test.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/crazyp83/ha_int_kidde/test.yml?style=for-the-badge&label=tests)](https://github.com/crazyp83/ha_int_kidde/actions/workflows/test.yml)
 <!-- ha-marketplace:exclude-end -->
 
 # Kidde HomeSafe Integration
@@ -48,7 +48,7 @@ Requires Home Assistant 2026.12.0 or later.
 Install it from the Marketplace, which is built into Home Assistant since
 2026.11 and replaces HACS:
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=trooperthorn&repository=ha_int_kidde&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=crazyp83&repository=ha_int_kidde&category=integration)
 
 The badge opens this repository in the Marketplace of your own Home
 Assistant. If the Marketplace does not know the repository yet, it offers
@@ -150,9 +150,17 @@ rationale, and dated design decisions.
 
 ## Credits
 
-- Cloud API originally mapped by
+- Cloud endpoints and field names were observed from the Kidde HomeSafe
+  API and from the public README of
   [865charlesw/kidde-homesafe](https://github.com/865charlesw/kidde-homesafe)
-  (MIT). The client is now vendored here with connection reuse and
-  concurrent fetching for lower latency.
+  (GPL-3.0-or-later, PyPI `kidde-homesafe` 0.0.3). This integration does
+  not include that package. The client in `api.py` is a clean-room
+  implementation. See [NOTICE](NOTICE).
 - Forked from
-  [snell-evan-itt/Kidde-HomeSafe](https://github.com/snell-evan-itt/Kidde-HomeSafe).
+  [trooperthorn/ha_int_kidde](https://github.com/trooperthorn/ha_int_kidde)
+  (Apache-2.0), which was forked from
+  [snell-evan-itt/Kidde-HomeSafe](https://github.com/snell-evan-itt/Kidde-HomeSafe)
+  (Apache-2.0).
+- Brand images and the quality-scale checklist layout are from
+  [tache/homeassistant-kidde](https://github.com/tache/homeassistant-kidde)
+  (MIT).

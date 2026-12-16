@@ -62,6 +62,17 @@ Rejected: a repair flow with a Fix button. There is nothing to submit.
 Also rejected: raising the issue for HTTP errors and certificate failures.
 Those stay error-log events, matching the unreachable rule above.
 
+## Brand images are vendored from the MIT integration
+
+Recorded 2026-12-16. `brand/icon.png` and `brand/logo.png` are the files
+shipped by tache/homeassistant-kidde (MIT), with credit in `NOTICE`. A
+code search of home-assistant/brands on this date found no
+`kidde_homesafe` path. The HACS brands check on `main` previously passed
+by falling back to that repository, so the ignore list is unchanged.
+
+The quality-scale file uses that project's rule ids and records this
+fork's actual status, including the rules that are still todo.
+
 ## CO sensor uses `SensorDeviceClass.CO`, not `CARBON_MONOXIDE`
 
 Home Assistant's `SensorDeviceClass` enum has no `CARBON_MONOXIDE` member;

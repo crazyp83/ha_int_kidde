@@ -1,0 +1,213 @@
+# Home Assistant integration quality scale for this fork.
+# Rule ids and file layout follow tache/homeassistant-kidde (MIT):
+# https://github.com/tache/homeassistant-kidde/blob/main/custom_components/kidde/quality_scale.yaml
+# Statuses below describe this tree, not that one.
+# https://www.home-assistant.io/docs/quality_scale/
+
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: |
+      No custom service actions. Test, hush, and identify are entity buttons.
+
+  appropriate-polling:
+    status: done
+    comment: |
+      Cloud poll interval is configurable. Minimum 5 seconds, default 30.
+
+  brands:
+    status: done
+    comment: |
+      icon.png and logo.png ship in brand/ and are copied from
+      tache/homeassistant-kidde (MIT). A code search of home-assistant/brands
+      on 2026-12-16 found no kidde_homesafe files. HACS may still fall back
+      to that repository; see docs/decisions.md.
+
+  common-modules:
+    status: done
+    comment: |
+      Cloud updates use DataUpdateCoordinator. Bluetooth uses
+      PassiveBluetoothDataUpdateCoordinator. The cloud client is local.
+
+  config-flow:
+    status: done
+    comment: |
+      UI flow for the cloud account and for Bluetooth discovery. Login is
+      checked before the entry is created. The account email is the unique id.
+
+  config-flow-test-coverage:
+    status: todo
+    comment: |
+      The suite stays on plain pytest and does not import Home Assistant, so
+      the flow steps themselves are not executed here. Credential merging is
+      tested in tests/test_credentials.py.
+
+  dependency-transparency:
+    status: done
+    comment: |
+      manifest requirements are empty. aiohttp is provided by Home Assistant.
+
+  docs-actions:
+    status: exempt
+    comment: |
+      No custom service actions. Buttons are described in the README.
+
+  docs-high-level-description:
+    status: done
+    comment: |
+      README explains the cloud poll and the experimental Bluetooth path.
+
+  docs-installation-instructions:
+    status: done
+    comment: |
+      README covers Marketplace install and the cloud sign-in.
+
+  docs-removal-instructions:
+    status: todo
+    comment: |
+      README does not yet say how to remove the integration.
+
+  entity-event-setup:
+    status: done
+    comment: |
+      The Bluetooth status event is fed by the passive coordinator. It does
+      not open its own connection.
+
+  entity-unique-id:
+    status: done
+    comment: |
+      Cloud entities use the device label plus the catalog key.
+
+  has-entity-name:
+    status: done
+    comment: |
+      Cloud and Bluetooth entities set has_entity_name.
+
+  runtime-data:
+    status: done
+    comment: |
+      The coordinator is stored on entry.runtime_data.
+
+  test-before-configure:
+    status: done
+    comment: |
+      The cloud flow calls KiddeClient.from_login before creating the entry.
+
+  test-before-setup:
+    status: done
+    comment: |
+      async_config_entry_first_refresh runs during setup.
+
+  unique-config-entry:
+    status: done
+    comment: |
+      Cloud unique id is cloud_ plus the lowercased email. Bluetooth uses
+      the stable local id when the advertisement carries one.
+
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: |
+      No custom service actions. Entity commands raise HomeAssistantError.
+
+  config-entry-unloading:
+    status: done
+    comment: |
+      async_unload_entry unloads the platforms for that entry.
+
+  docs-configuration-parameters:
+    status: done
+    comment: |
+      README and the options strings document the poll interval and the
+      opt-in silent re-login. The password is described as local and not
+      encrypted.
+
+  integration-owner:
+    status: done
+    comment: |
+      manifest codeowners is @crazyp83.
+
+  log-when-unavailable:
+    status: done
+    comment: |
+      An unreachable cloud raises UpdateFailedUnreachable, which core 2026.12
+      logs once at info. A repairs issue is created for the same condition.
+
+  parallel-updates:
+    status: done
+    comment: |
+      Each platform sets PARALLEL_UPDATES.
+
+  reauthentication-flow:
+    status: done
+    comment: |
+      ConfigEntryAuthFailed starts reauth. Reconfigure is also implemented.
+      Silent re-login, when opted in, runs once before that.
+
+  # Gold
+  devices:
+    status: done
+    comment: |
+      Cloud entities register DeviceInfo. A device the cloud no longer
+      reports can be removed.
+
+  diagnostics:
+    status: done
+    comment: |
+      Download diagnostics redacts cookies, email, password, serial, and
+      address fields.
+
+  docs-supported-devices:
+    status: done
+    comment: |
+      README lists the cloud models, including P4010ACSCOAQ-WF and 60WLDR-W.
+
+  docs-use-cases:
+    status: done
+    comment: |
+      The smoke/CO emergency blueprint is the documented life-safety use.
+      The BLE blueprint is marked as protocol research only.
+
+  entity-category:
+    status: done
+    comment: |
+      Diagnostic and fault sensors set EntityCategory.DIAGNOSTIC.
+
+  entity-device-class:
+    status: done
+    comment: |
+      Smoke and CO use smoke and carbon_monoxide. Water uses moisture,
+      freeze uses cold, low battery uses battery, and contact uses
+      connectivity (on means the cloud still has contact). smoke_hushed
+      has no class.
+
+  repair-issues:
+    status: done
+    comment: |
+      An unreachable cloud raises one repairs issue per config entry. It
+      tells the user to check the internet link and the Kidde app, and it
+      clears on the next poll that gets an answer. Expired credentials use
+      the reauth flow instead of a repair.
+
+  stale-devices:
+    status: done
+    comment: |
+      async_remove_config_entry_device refuses removal while the coordinator
+      still reports the device.
+
+  # Platinum
+  async-dependency:
+    status: done
+    comment: |
+      The cloud client is async and uses aiohttp.
+
+  inject-websession:
+    status: done
+    comment: |
+      Setup passes Home Assistant's shared aiohttp session into the client.
+
+  strict-typing:
+    status: todo
+    comment: |
+      Annotations are present. mypy --strict is not configured.

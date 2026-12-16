@@ -1,0 +1,20 @@
+Kidde HomeSafe integration
+Copyright holders of the Apache-2.0 tree this fork is based on,
+including the authors of trooperthorn/ha_int_kidde and
+snell-evan-itt/Kidde-HomeSafe.
+
+This product includes brand images (icon.png and logo.png) from
+tache/homeassistant-kidde, used under the MIT License. The quality-scale
+checklist in custom_components/kidde_homesafe/quality_scale.yaml follows
+that project's file layout and rule ids, with statuses rewritten for this
+integration.
+
+The Kidde cloud client in custom_components/kidde_homesafe/api.py is a
+clean-room implementation. Endpoint paths and JSON field names are facts
+recorded in docs/api-contract.md. They were checked against the public
+README of 865charlesw/kidde-homesafe. That package is GPL-3.0-or-later
+(GitHub LICENSE file and PyPI metadata for version 0.0.3). Its source is
+not included here.
+
+Kidde names and logos are trademarks of their owners. Shipping the brand
+images does not grant a trademark license.

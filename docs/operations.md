@@ -60,7 +60,9 @@ and `SHA256SUMS`; check the sums; run `gh attestation verify` for provenance; an
 Read and write) installed on this repository, plus the repository variable
 `RELEASE_AUTOMATION_CLIENT_ID` and the Actions secret `RELEASE_AUTOMATION_PRIVATE_KEY`.
 The same App serves every trooperthorn Home Assistant repository; each repository holds
-its own copy of the variable and secret. The token is minted only after the workflow has
+its own copy of the variable and secret. This fork does not include those
+credentials. Without them the prepare step fails closed, and a version bump is
+the manual pull request described above. The token is minted only after the workflow has
 proved a bump is needed, expires on its own, and is scoped to this repository. The
 workflow's own `GITHUB_TOKEN` stays read-only.
 
