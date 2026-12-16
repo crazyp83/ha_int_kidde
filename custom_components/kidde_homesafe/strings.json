@@ -95,6 +95,12 @@
       "nothing_to_configure": "Bluetooth alarms update passively from advertisements and have no options."
     }
   },
+  "issues": {
+    "cloud_unreachable": {
+      "title": "Kidde cloud is unreachable",
+      "description": "Home Assistant cannot reach the Kidde cloud, so smoke, carbon monoxide, leak, and freeze states for {entry} are stale. Check this Home Assistant's internet connection and open the Kidde app to see whether the cloud is up. Alarm entities stay unavailable until the next successful poll, and this notice clears on its own. Do not treat a missing update as an all-clear."
+    }
+  },
   "entity": {
     "binary_sensor": {
       "cloud_link": {

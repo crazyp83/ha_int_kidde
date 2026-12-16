@@ -18,6 +18,7 @@ from homeassistant.components.bluetooth.passive_update_coordinator import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -34,6 +35,7 @@ from .api import (
 from .ble import KiddeBLEAdvertisement, parse_service_info
 from .const import CLOUD_TIMEOUT, CONF_COOKIES, DOMAIN, reload_key
 from .identity import diagnostic_token
+from .notices import CLOUD_UNREACHABLE, unreachable_issue_id
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -75,27 +77,49 @@ class KiddeCoordinator(DataUpdateCoordinator[KiddeDataset]):
         data[CONF_COOKIES] = fresh
         self.hass.config_entries.async_update_entry(self.config_entry, data=data)
 
+    def _set_unreachable_notice(self, unreachable: bool) -> None:
+        """Show or clear the repairs notice for a cloud that gave no answer."""
+        issue_id = unreachable_issue_id(self.config_entry.entry_id)
+        if not unreachable:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=CLOUD_UNREACHABLE,
+            translation_placeholders={"entry": self.config_entry.title},
+            config_entry_id=self.config_entry.entry_id,
+        )
+
     async def _async_update_data(self) -> KiddeDataset:
         """Fetch data from the Kidde cloud."""
         try:
             async with asyncio.timeout(CLOUD_TIMEOUT):
                 dataset = await self.client.get_data(get_events=False)
         except KiddeClientAuthError as err:
+            self._set_unreachable_notice(False)
             raise ConfigEntryAuthFailed from err
         except TimeoutError as err:
+            self._set_unreachable_notice(True)
             raise UpdateFailedUnreachable(
                 f"No answer from the Kidde cloud within {CLOUD_TIMEOUT} s"
             ) from err
         except KiddeClientCommunicationError as err:
             if is_unreachable(err):
+                self._set_unreachable_notice(True)
                 raise UpdateFailedUnreachable(
                     "Cannot reach the Kidde cloud "
                     f"({type(err.__cause__).__name__}): {err}"
                 ) from err
+            self._set_unreachable_notice(False)
             raise UpdateFailed(
                 f"Error communicating with the Kidde cloud: {err}"
             ) from err
         else:
+            self._set_unreachable_notice(False)
             self._persist_cookies()
             return dataset
 

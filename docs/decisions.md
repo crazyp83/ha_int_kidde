@@ -47,6 +47,21 @@ is assigned before the first poll so that listener can see the coordinator.
 Rejected: always storing the password, and a local Fernet key sitting next
 to the ciphertext. That would look like encryption without being one.
 
+## An unreachable cloud raises a repairs notice
+
+Recorded 2026-12-16. `UpdateFailedUnreachable` already logs once at info and
+marks entities unavailable. That log is easy to miss for a life-safety
+integration, so the same condition creates a repairs issue. The text tells
+the user to check the internet link and the Kidde app, and not to treat a
+gap as an all-clear. The issue is cleared on the next update that is not an
+unreachable failure. It is not deleted on unload. `is_fixable` is false
+because Home Assistant cannot repair the Kidde cloud. The issue id includes
+the config entry id.
+
+Rejected: a repair flow with a Fix button. There is nothing to submit.
+Also rejected: raising the issue for HTTP errors and certificate failures.
+Those stay error-log events, matching the unreachable rule above.
+
 ## CO sensor uses `SensorDeviceClass.CO`, not `CARBON_MONOXIDE`
 
 Home Assistant's `SensorDeviceClass` enum has no `CARBON_MONOXIDE` member;
