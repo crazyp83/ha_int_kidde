@@ -105,6 +105,10 @@ The suite still imports no Home Assistant runtime and keeps plain `pytest`, for 
 reason in `operations.md`. Core now publishes its own harness, `pytest-homeassistant`,
 but nothing in this suite needs it.
 
+Recorded 2026-12-16, added to this decision: lint and the release-artifact
+check run as their own CI jobs. A ruff failure is no longer inside the pytest
+log. The local commands are the same three commands.
+
 Rejected: keeping the 2026.9.0 floor, which would offer this release to cores that lack
 `UpdateFailedUnreachable`.
 

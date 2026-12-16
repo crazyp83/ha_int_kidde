@@ -4,11 +4,16 @@ The test gate and the release path. Wire-level facts live in `protocol.md`.
 
 ## Test gate
 
-The gate is the same on a workstation and in CI: `ruff check custom_components tests
-scripts tools`, `pytest tests/ -v`, then `python scripts/build_release_artifacts.py
---validate-only`. Pins live in `requirements_test.txt`. CI runs on Python 3.14 and its
-version step fails on anything older than 3.14.2, the floor that core 2026.12 requires
-(`REQUIRED_PYTHON_VER` in `homeassistant/const.py`).
+On a workstation the gate is `ruff check custom_components tests scripts tools`,
+`pytest tests/ -v`, then `python scripts/build_release_artifacts.py --validate-only`.
+Pins live in `requirements_test.txt`. CI runs those as three jobs in
+`.github/workflows/test.yml`: `ruff`, `pytest (Python 3.14)`, and
+`Release artifact check`. The pytest job's version step fails on anything older
+than 3.14.2, the floor that core 2026.12 requires (`REQUIRED_PYTHON_VER` in
+`homeassistant/const.py`). Pip caching is `actions/setup-python`'s `cache: pip`
+keyed by `requirements_test.txt`, which stores the download cache only.
+HACS validation and hassfest stay in `validate.yml`. The pytest job's display
+name is unchanged because branch protection requires it.
 
 The suite covers the pure-Python protocol, capture, identity, and model modules, and the
 cloud client's error classification in `api.py`, and imports no Home Assistant runtime, so
