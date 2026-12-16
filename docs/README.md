@@ -13,3 +13,5 @@
   considered and why.
 - [operations.md](operations.md): the test gate, the release path (signing,
   SBOM, attestation), its GitHub App, branch protection, and line endings.
+- [upstream-drafts/](upstream-drafts/): issue and pull request text for
+  trooperthorn. Nothing there has been posted.
