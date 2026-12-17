@@ -167,3 +167,10 @@ action has passed on a feature branch without it; the Validate workflow was disa
 inactivity when this was written, so that run could not be made.
 
 Rejected: dropping the ignore without a passing run on a feature branch.
+
+Recorded 2026-12-17. The HACS run on this fork also failed `topics` and
+`issues`. Those validators read GitHub repository settings: the topic list
+was empty, and Issues was turned off. Neither is a file in the tree, and
+the workflow cannot change them. Both slugs are ignored until the owner
+enables Issues and adds a topic. Manifest, `hacs.json`, brands, and
+category checks still run. `license` stays ignored only off `main`.

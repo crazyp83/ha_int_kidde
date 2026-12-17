@@ -23,9 +23,14 @@ jobs:
       - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main on 2026-09-03
         with:
           category: integration
-          # HACS reads license metadata from the default branch, so feature
-          # branches skip that one check; main validates it.
-          ignore: ${{ github.ref != 'refs/heads/main' && 'license' || '' }}
+          # license: HACS reads it from the default branch, so feature
+          # branches skip it and main still runs it.
+          # topics and issues: GitHub repository settings, not files in the
+          # tree. This fork has Issues disabled and no topics, so those two
+          # checks fail until the owner enables Issues and adds a topic
+          # (for example home-assistant). The manifest, hacs.json, brands,
+          # and category checks still run.
+          ignore: ${{ github.ref != 'refs/heads/main' && 'license topics issues' || 'topics issues' }}
 
   hassfest:
     name: hassfest (manifest sanity)
