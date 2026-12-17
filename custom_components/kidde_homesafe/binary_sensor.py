@@ -13,7 +13,8 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .coordinator import KiddeBLECoordinator, KiddeConfigEntry
+from .catalog import CLOUD_BINARY_SENSORS, BinarySensorSpec, binary_state
+from .coordinator import KiddeBLECoordinator, KiddeConfigEntry, KiddeCoordinator
 from .entity import KiddeBLEEntity, KiddeEntity
 
 PARALLEL_UPDATES = 0
@@ -24,144 +25,18 @@ KEY_MODEL = "model"
 logger = logging.getLogger(__name__)
 
 
-_BINARY_SENSOR_DESCRIPTIONS = (
-    BinarySensorEntityDescription(
-        key="smoke_alarm",
-        icon="mdi:smoke-detector-variant-alert",
-        name="Smoke Alarm",
-        device_class=BinarySensorDeviceClass.SMOKE,
-    ),
-    BinarySensorEntityDescription(
-        key="smoke_hushed",
-        icon="mdi:smoke-detector-variant-off",
-        name="Smoke Hushed",
-    ),
-    BinarySensorEntityDescription(
-        key="co_alarm",
-        icon="mdi:molecule-co",
-        name="CO Alarm",
-        device_class=BinarySensorDeviceClass.CO,
-    ),
-    BinarySensorEntityDescription(
-        key="hardwire_smoke",
-        icon="mdi:smoke-detector-variant-alert",
-        name="Hardwire Smoke Alarm",
-        device_class=BinarySensorDeviceClass.SMOKE,
-    ),
-    BinarySensorEntityDescription(
-        key="too_much_smoke",
-        icon="mdi:smoke-detector-variant-alert",
-        name="Too Much Smoke",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.SMOKE,
-    ),
-    BinarySensorEntityDescription(
-        key="contact_lost",
-        icon="mdi:smoke-detector-variant-off",
-        name="Contact Lost",
-    ),
-    BinarySensorEntityDescription(
-        key="lost",
-        icon="mdi:smoke-detector-variant-off",
-        name="Lost",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BinarySensorEntityDescription(
-        key="water_alarm",
-        icon="mdi:water-alert",
-        name="Water Alert",
-    ),
-    BinarySensorEntityDescription(
-        key="low_temp_alarm",
-        icon="mdi:snowflake-alert",
-        name="Freeze Alert",
-    ),
-    BinarySensorEntityDescription(
-        key="low_battery_alarm",
-        icon="mdi:battery-alert-variant",
-        name="Battery Low Alert",
-    ),
-    BinarySensorEntityDescription(
-        key="reset_flag",
-        icon="mdi:history",
-        name="Reset Flag",
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_lwbat_mb",
-        icon="mdi:battery-alert",
-        name="Main Board Low Battery Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_lwbat_wb",
-        icon="mdi:battery-alert",
-        name="Wireless Board Low Battery Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_fat_lwbat",
-        icon="mdi:battery-alert",
-        name="Fatal Low Battery Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_fat_eol",
-        icon="mdi:calendar-alert",
-        name="Fatal End of Life Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_eol",
-        icon="mdi:calendar-alert",
-        name="End of Life Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_pho",
-        icon="mdi:alert-circle",
-        name="Photoelectric Sensor Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_co",
-        icon="mdi:alert-circle",
-        name="CO Sensor Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-    BinarySensorEntityDescription(
-        key="flt_i2c",
-        icon="mdi:alert-circle",
-        name="I2C Bus Fault",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=BinarySensorDeviceClass.PROBLEM,
-    ),
-)
-
-_INVERSE_BINARY_SENSOR_DESCRIPTIONS = (
-    BinarySensorEntityDescription(
-        key="offline",
-        icon="mdi:wifi-alert",
-        name="Online",
-        device_class=BinarySensorDeviceClass.CONNECTIVITY,
-    ),
-)
-
-_BATTERY_SENSOR_DESCRIPTIONS = (
-    BinarySensorEntityDescription(
-        key="battery_state",
-        icon="mdi:battery",
-        name="Battery State",
-        device_class=BinarySensorDeviceClass.BATTERY,
-    ),
-)
+def _description(spec: BinarySensorSpec) -> BinarySensorEntityDescription:
+    """Build a Home Assistant description from the catalog."""
+    device_class = (
+        BinarySensorDeviceClass(spec.device_class) if spec.device_class else None
+    )
+    return BinarySensorEntityDescription(
+        key=spec.key,
+        name=spec.name,
+        icon=spec.icon,
+        device_class=device_class,
+        entity_category=EntityCategory.DIAGNOSTIC if spec.diagnostic else None,
+    )
 
 
 _BLE_CLOUD_LINK_DESCRIPTION = BinarySensorEntityDescription(
@@ -193,64 +68,31 @@ async def async_setup_entry(
                 coordinator.data.devices[device_id].get(KEY_MODEL, "Unknown"),
             )
 
-        for entity_description in _BINARY_SENSOR_DESCRIPTIONS:
-            if entity_description.key in device_data:
-                sensors.append(
-                    KiddeBinarySensorEntity(coordinator, device_id, entity_description)
-                )
-
-        for entity_description in _INVERSE_BINARY_SENSOR_DESCRIPTIONS:
-            if entity_description.key in device_data:
-                sensors.append(
-                    KiddeInverseBinarySensorEntity(
-                        coordinator, device_id, entity_description
-                    )
-                )
-
-        for entity_description in _BATTERY_SENSOR_DESCRIPTIONS:
-            if entity_description.key in device_data:
-                sensors.append(
-                    KiddeBatteryStateSensorEntity(
-                        coordinator, device_id, entity_description
-                    )
-                )
+        for spec in CLOUD_BINARY_SENSORS:
+            if spec.key in device_data:
+                sensors.append(KiddeBinarySensorEntity(coordinator, device_id, spec))
 
     async_add_devices(sensors)
 
 
 class KiddeBinarySensorEntity(KiddeEntity, BinarySensorEntity):
-    """Binary sensor for Kidde HomeSafe."""
+    """Binary sensor for one cloud device field."""
+
+    def __init__(
+        self,
+        coordinator: KiddeCoordinator,
+        device_id: int,
+        spec: BinarySensorSpec,
+    ) -> None:
+        """Initialize from the catalog entry."""
+        super().__init__(coordinator, device_id, _description(spec))
+        self._spec = spec
+        self._available_when_offline = spec.available_when_offline
 
     @property
     def is_on(self) -> bool | None:
         """Return the value of the binary sensor."""
-        return self.kidde_device.get(self.entity_description.key)
-
-
-class KiddeInverseBinarySensorEntity(KiddeEntity, BinarySensorEntity):
-    """Online sensor: on when the cloud does not report the device offline."""
-
-    _available_when_offline = True
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return the value of the binary sensor."""
-        value = self.kidde_device.get(self.entity_description.key)
-        if value is None:
-            return None
-        return not value
-
-
-class KiddeBatteryStateSensorEntity(KiddeEntity, BinarySensorEntity):
-    """Binary sensor for Kidde HomeSafe."""
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return the value of the binary sensor."""
-        value = self.kidde_device.get(self.entity_description.key)
-        if value is None:
-            return None
-        return value not in ("Good", "ok")
+        return binary_state(self._spec, self.kidde_device.get(self._spec.key))
 
 
 class KiddeBLECloudLinkEntity(KiddeBLEEntity, BinarySensorEntity):

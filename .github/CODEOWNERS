@@ -1,5 +1,5 @@
 # Security-sensitive runtime and delivery surfaces require owner review.
-/custom_components/kidde_homesafe/ @trooperthorn
-/.github/workflows/ @trooperthorn
-/SECURITY.md @trooperthorn
-* @trooperthorn
+/custom_components/kidde_homesafe/ @crazyp83
+/.github/workflows/ @crazyp83
+/SECURITY.md @crazyp83
+* @crazyp83

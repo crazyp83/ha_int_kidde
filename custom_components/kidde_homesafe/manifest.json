@@ -15,7 +15,7 @@
     "security_safety.smoke_co_alarms"
   ],
   "codeowners": [
-    "@trooperthorn"
+    "@crazyp83"
   ],
   "config_flow": true,
   "connectivity": [
@@ -25,10 +25,10 @@
   "dependencies": [
     "bluetooth_adapters"
   ],
-  "documentation": "https://github.com/trooperthorn/ha_int_kidde",
+  "documentation": "https://github.com/crazyp83/ha_int_kidde",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/trooperthorn/ha_int_kidde/issues",
+  "issue_tracker": "https://github.com/crazyp83/ha_int_kidde/issues",
   "loggers": [
     "custom_components.kidde_homesafe"
   ],

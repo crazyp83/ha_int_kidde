@@ -2,6 +2,77 @@
 
 Dated decisions with the alternative considered and why.
 
+## The cloud client is clean-room
+
+Recorded 2026-12-16. `api.py` is a new client written from the endpoint
+facts in `docs/api-contract.md`. PyPI lists `kidde-homesafe` 0.0.3 as
+`GPL-3.0-or-later`, and the GitHub `LICENSE` file is GPL-3.0. The previous
+module docstring called that package MIT. The exported names stay, because
+the entity layer already imports them. The request flow does not.
+
+Rejected: keeping the previous module and only editing the license sentence.
+The docstring was the problem, and the implementation sat next to a GPL
+library with the same type names.
+
+## Water, freeze, battery, and contact use device classes
+
+Recorded 2026-12-16. Home Assistant's binary-sensor device classes are what
+the HomeKit bridge reads. `water_alarm` is `moisture` (on means wet).
+`low_temp_alarm` is `cold` (on means cold). `low_battery_alarm` is `battery`
+(on means low). `contact_lost` is `connectivity` and inverted, shown as
+"Cloud contact", because `connectivity` means on = connected. `lost` is
+`problem` so "on" still means the account marked the device lost. The
+mapping lives in `catalog.py` so the suite can check it without Home
+Assistant.
+
+Rejected: setting `connectivity` on the raw `contact_lost` flag. That would
+report Connected while contact is lost. Inverting the existing entity flips
+the meaning of its history; the unique id is unchanged so it stays the same
+entity. `smoke_hushed` stays unclassified.
+
+## Silent re-login is opt-in and stores the password in entry data
+
+Recorded 2026-12-16. The Kidde cloud has no documented refresh token. A
+rejected session normally starts reauthentication. When the user turns on
+"Sign in again automatically", the password is kept in config entry data
+and the client logs in once per poll, then retries the failed request once.
+The default remains cookies only. Turning the option off deletes the
+password. Diagnostics redact it. Core 2026.12 does not encrypt individual
+config-entry fields, so the UI says the copy is local and not encrypted.
+
+A cookie write must not reload the entry. The update listener reloads only
+when `reload_key` changes (interval, opt-in flag, or password). `runtime_data`
+is assigned before the first poll so that listener can see the coordinator.
+
+Rejected: always storing the password, and a local Fernet key sitting next
+to the ciphertext. That would look like encryption without being one.
+
+## An unreachable cloud raises a repairs notice
+
+Recorded 2026-12-16. `UpdateFailedUnreachable` already logs once at info and
+marks entities unavailable. That log is easy to miss for a life-safety
+integration, so the same condition creates a repairs issue. The text tells
+the user to check the internet link and the Kidde app, and not to treat a
+gap as an all-clear. The issue is cleared on the next update that is not an
+unreachable failure. It is not deleted on unload. `is_fixable` is false
+because Home Assistant cannot repair the Kidde cloud. The issue id includes
+the config entry id.
+
+Rejected: a repair flow with a Fix button. There is nothing to submit.
+Also rejected: raising the issue for HTTP errors and certificate failures.
+Those stay error-log events, matching the unreachable rule above.
+
+## Brand images are vendored from the MIT integration
+
+Recorded 2026-12-16. `brand/icon.png` and `brand/logo.png` are the files
+shipped by tache/homeassistant-kidde (MIT), with credit in `NOTICE`. A
+code search of home-assistant/brands on this date found no
+`kidde_homesafe` path. The HACS brands check on `main` previously passed
+by falling back to that repository, so the ignore list is unchanged.
+
+The quality-scale file uses that project's rule ids and records this
+fork's actual status, including the rules that are still todo.
+
 ## CO sensor uses `SensorDeviceClass.CO`, not `CARBON_MONOXIDE`
 
 Home Assistant's `SensorDeviceClass` enum has no `CARBON_MONOXIDE` member;
@@ -33,6 +104,10 @@ fails on anything older than 3.14.2, the `REQUIRED_PYTHON_VER` of core 2026.12.0
 The suite still imports no Home Assistant runtime and keeps plain `pytest`, for the
 reason in `operations.md`. Core now publishes its own harness, `pytest-homeassistant`,
 but nothing in this suite needs it.
+
+Recorded 2026-12-16, added to this decision: lint and the release-artifact
+check run as their own CI jobs. A ruff failure is no longer inside the pytest
+log. The local commands are the same three commands.
 
 Rejected: keeping the 2026.9.0 floor, which would offer this release to cores that lack
 `UpdateFailedUnreachable`.
@@ -92,3 +167,10 @@ action has passed on a feature branch without it; the Validate workflow was disa
 inactivity when this was written, so that run could not be made.
 
 Rejected: dropping the ignore without a passing run on a feature branch.
+
+Recorded 2026-12-17. The HACS run on this fork also failed `topics` and
+`issues`. Those validators read GitHub repository settings: the topic list
+was empty, and Issues was turned off. Neither is a file in the tree, and
+the workflow cannot change them. Both slugs are ignored until the owner
+enables Issues and adds a topic. Manifest, `hacs.json`, brands, and
+category checks still run. `license` stays ignored only off `main`.

@@ -14,7 +14,12 @@
         "description": "Sign in with the account used in the Kidde app. The polling interval can be changed later under the integration's options.",
         "data": {
           "email": "Email",
-          "password": "Password"
+          "password": "Password",
+          "silent_relogin": "Sign in again automatically if the session expires"
+        },
+        "data_description": {
+          "password": "Used to sign in. It is saved in this Home Assistant's local config only when automatic sign-in is turned on.",
+          "silent_relogin": "Saves the password locally so an expired session can be replaced without a prompt. Leave this off to store the session cookie only. The password is not encrypted."
         }
       },
       "reauth_confirm": {
@@ -22,7 +27,11 @@
         "description": "The Kidde cloud rejected the stored session. Enter your credentials to sign in again.",
         "data": {
           "email": "Email",
-          "password": "Password"
+          "password": "Password",
+          "silent_relogin": "Sign in again automatically if the session expires"
+        },
+        "data_description": {
+          "silent_relogin": "Saves the password locally so an expired session can be replaced without a prompt. Leave this off to store the session cookie only. The password is not encrypted."
         }
       },
       "reconfigure": {
@@ -30,7 +39,11 @@
         "description": "Update the account credentials used to poll the Kidde cloud.",
         "data": {
           "email": "Email",
-          "password": "Password"
+          "password": "Password",
+          "silent_relogin": "Sign in again automatically if the session expires"
+        },
+        "data_description": {
+          "silent_relogin": "Saves the password locally so an expired session can be replaced without a prompt. Leave this off to store the session cookie only. The password is not encrypted."
         }
       },
       "bluetooth_confirm": {
@@ -48,7 +61,8 @@
     "error": {
       "invalid_auth": "Invalid authentication",
       "cannot_connect": "Failed to connect",
-      "unknown": "Unexpected error"
+      "unknown": "Unexpected error",
+      "password_required": "Enter the password to turn on automatic sign-in"
     },
     "abort": {
       "already_configured": "Device is already configured",
@@ -66,15 +80,25 @@
       "init": {
         "title": "Kidde HomeSafe options",
         "data": {
-          "update_interval": "Cloud polling interval (seconds)"
+          "update_interval": "Cloud polling interval (seconds)",
+          "silent_relogin": "Sign in again automatically if the session expires",
+          "password": "Password"
         },
         "data_description": {
-          "update_interval": "How often to poll the Kidde cloud. Lower values reduce the delay between a device event and Home Assistant seeing it, at the cost of more API traffic."
+          "update_interval": "How often to poll the Kidde cloud. Lower values reduce the delay between a device event and Home Assistant seeing it, at the cost of more API traffic.",
+          "silent_relogin": "Saves the password locally so an expired session can be replaced without a prompt. Leave this off to remove a saved password. The password is not encrypted.",
+          "password": "Leave blank to keep the saved password. Filled in only when turning automatic sign-in on or changing the password."
         }
       }
     },
     "abort": {
       "nothing_to_configure": "Bluetooth alarms update passively from advertisements and have no options."
+    }
+  },
+  "issues": {
+    "cloud_unreachable": {
+      "title": "Kidde cloud is unreachable",
+      "description": "Home Assistant cannot reach the Kidde cloud, so smoke, carbon monoxide, leak, and freeze states for {entry} are stale. Check this Home Assistant's internet connection and open the Kidde app to see whether the cloud is up. Alarm entities stay unavailable until the next successful poll, and this notice clears on its own. Do not treat a missing update as an all-clear."
     }
   },
   "entity": {

@@ -4,11 +4,16 @@ The test gate and the release path. Wire-level facts live in `protocol.md`.
 
 ## Test gate
 
-The gate is the same on a workstation and in CI: `ruff check custom_components tests
-scripts tools`, `pytest tests/ -v`, then `python scripts/build_release_artifacts.py
---validate-only`. Pins live in `requirements_test.txt`. CI runs on Python 3.14 and its
-version step fails on anything older than 3.14.2, the floor that core 2026.12 requires
-(`REQUIRED_PYTHON_VER` in `homeassistant/const.py`).
+On a workstation the gate is `ruff check custom_components tests scripts tools`,
+`pytest tests/ -v`, then `python scripts/build_release_artifacts.py --validate-only`.
+Pins live in `requirements_test.txt`. CI runs those as three jobs in
+`.github/workflows/test.yml`: `ruff`, `pytest (Python 3.14)`, and
+`Release artifact check`. The pytest job's version step fails on anything older
+than 3.14.2, the floor that core 2026.12 requires (`REQUIRED_PYTHON_VER` in
+`homeassistant/const.py`). Pip caching is `actions/setup-python`'s `cache: pip`
+keyed by `requirements_test.txt`, which stores the download cache only.
+HACS validation and hassfest stay in `validate.yml`. The pytest job's display
+name is unchanged because branch protection requires it.
 
 The suite covers the pure-Python protocol, capture, identity, and model modules, and the
 cloud client's error classification in `api.py`, and imports no Home Assistant runtime, so
@@ -60,7 +65,9 @@ and `SHA256SUMS`; check the sums; run `gh attestation verify` for provenance; an
 Read and write) installed on this repository, plus the repository variable
 `RELEASE_AUTOMATION_CLIENT_ID` and the Actions secret `RELEASE_AUTOMATION_PRIVATE_KEY`.
 The same App serves every trooperthorn Home Assistant repository; each repository holds
-its own copy of the variable and secret. The token is minted only after the workflow has
+its own copy of the variable and secret. This fork does not include those
+credentials. Without them the prepare step fails closed, and a version bump is
+the manual pull request described above. The token is minted only after the workflow has
 proved a bump is needed, expires on its own, and is scoped to this repository. The
 workflow's own `GITHUB_TOKEN` stays read-only.
 
